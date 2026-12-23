@@ -1,0 +1,48 @@
+---
+- name: Pasang python3-debian (dibutuhkan modul deb822_repository)
+  ansible.builtin.apt:
+    name: python3-debian
+    state: present
+
+- name: Tambahkan repositori apt Docker (kunci GPG diunduh modul)
+  ansible.builtin.deb822_repository:
+    name: docker
+    types: deb
+    uris: https://download.docker.com/linux/ubuntu
+    suites: "{{ ansible_distribution_release }}"
+    components: stable
+    architectures: "{{ docker_apt_arch_map[ansible_architecture] | default('amd64') }}"
+    signed_by: https://download.docker.com/linux/ubuntu/gpg
+    state: present
+  register: docker_repo
+
+- name: Perbarui cache apt setelah repositori Docker berubah
+  ansible.builtin.apt:
+    update_cache: true
+  when: docker_repo is changed
+
+- name: Pasang Docker Engine dan plugin Compose v2
+  ansible.builtin.apt:
+    name: "{{ docker_packages }}"
+    state: present
+
+- name: Atur rotasi log kontainer (daemon.json)
+  ansible.builtin.template:
+    src: daemon.json.j2
+    dest: /etc/docker/daemon.json
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Restart docker
+
+- name: Aktifkan dan jalankan layanan Docker
+  ansible.builtin.service:
+    name: docker
+    state: started
+    enabled: true
+
+- name: Masukkan deploy ke grup docker
+  ansible.builtin.user:
+    name: "{{ deploy_user }}"
+    groups: docker
+    append: true

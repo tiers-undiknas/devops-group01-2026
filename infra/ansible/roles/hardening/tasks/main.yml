@@ -1,0 +1,70 @@
+---
+- name: Pasang paket dasar keamanan
+  ansible.builtin.apt:
+    name: "{{ hardening_packages }}"
+    state: present
+    update_cache: true
+    cache_valid_time: 86400
+
+- name: Buat akun operator non-root
+  ansible.builtin.user:
+    name: "{{ deploy_user }}"
+    shell: /bin/bash
+    create_home: true
+    state: present
+
+- name: Daftarkan kunci publik SSH untuk deploy
+  ansible.posix.authorized_key:
+    user: "{{ deploy_user }}"
+    key: "{{ deploy_authorized_key }}"
+    state: present
+
+- name: Beri deploy sudo tanpa kata sandi (tervalidasi visudo)
+  ansible.builtin.copy:
+    dest: "/etc/sudoers.d/90-{{ deploy_user }}"
+    content: "{{ deploy_user }} ALL=(ALL) NOPASSWD:ALL\n"
+    owner: root
+    group: root
+    mode: "0440"
+    validate: /usr/sbin/visudo -cf %s
+
+- name: Hapus konfigurasi bootstrap sshd bawaan Terraform
+  ansible.builtin.file:
+    path: /etc/ssh/sshd_config.d/99-bootstrap.conf
+    state: absent
+  notify: Reload sshd
+
+# Prefiks 00- agar dibaca lebih dulu (sshd memakai nilai pertama yang ditemukan).
+- name: Terapkan hardening sshd
+  ansible.builtin.template:
+    src: sshd_hardening.conf.j2
+    dest: /etc/ssh/sshd_config.d/00-hardening.conf
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Reload sshd
+
+- name: Izinkan port publik di UFW
+  community.general.ufw:
+    rule: allow
+    port: "{{ item | string }}"
+    proto: tcp
+  loop: "{{ ufw_allowed_ports }}"
+  when: hardening_ufw_enabled
+
+- name: Kebijakan bawaan UFW - tolak masuk
+  community.general.ufw:
+    default: deny
+    direction: incoming
+  when: hardening_ufw_enabled
+
+- name: Kebijakan bawaan UFW - izinkan keluar
+  community.general.ufw:
+    default: allow
+    direction: outgoing
+  when: hardening_ufw_enabled
+
+- name: Aktifkan UFW
+  community.general.ufw:
+    state: enabled
+  when: hardening_ufw_enabled

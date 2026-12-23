@@ -1,0 +1,72 @@
+---
+# Master playbook: Terraform (target) -> Ansible (hardening + Docker + seed project)
+
+# Play 1: tentukan user SSH. Eksekusi pertama memakai root (bootstrap Terraform);
+# setelah hardening, root ditolak sshd sehingga eksekusi berikutnya memakai deploy.
+- name: Deteksi user SSH yang berlaku
+  hosts: target
+  gather_facts: false
+  tasks:
+    - name: Tunggu sshd pada target siap
+      ansible.builtin.wait_for:
+        host: "{{ ansible_host }}"
+        port: "{{ ansible_port }}"
+        search_regex: OpenSSH
+        timeout: 120
+      delegate_to: localhost
+
+    # Tidak ada modul deklaratif untuk "probe login SSH"; command dipakai terbatas di sini.
+    - name: Uji login SSH sebagai user deploy
+      ansible.builtin.command:
+        argv:
+          - ssh
+          - -o
+          - BatchMode=yes
+          - -o
+          - ConnectTimeout=10
+          - -o
+          - StrictHostKeyChecking=no
+          - -o
+          - UserKnownHostsFile=/dev/null
+          - -o
+          - IdentitiesOnly=yes
+          - -i
+          - "{{ ansible_ssh_private_key_file }}"
+          - -p
+          - "{{ ansible_port }}"
+          - "{{ deploy_user }}@{{ ansible_host }}"
+          - "true"
+      delegate_to: localhost
+      register: deploy_probe
+      changed_when: false
+      failed_when: false
+
+    - name: Pilih user koneksi
+      ansible.builtin.set_fact:
+        ansible_user: "{{ deploy_user if deploy_probe.rc == 0 else bootstrap_user }}"
+
+# Play 2: hardening OS + runtime Docker. Handler (reload sshd, restart docker)
+# berjalan di akhir play, setelah seluruh tugas selesai.
+- name: Hardening OS dan penyiapan Docker Engine
+  hosts: target
+  become: true
+  roles:
+    - role: hardening
+      tags: [hardening]
+    - role: docker
+      tags: [docker]
+
+# Play 3: sepenuhnya sebagai deploy (non-root, anggota grup docker).
+- name: Penyiapan dan orkestrasi seed project
+  hosts: target
+  gather_facts: false
+  pre_tasks:
+    - name: Paksa koneksi sebagai deploy (root sudah dikunci)
+      ansible.builtin.set_fact:
+        ansible_user: "{{ deploy_user }}"
+
+    - name: Mulai ulang koneksi SSH agar grup docker berlaku
+      ansible.builtin.meta: reset_connection
+  roles:
+    - role: app
+      tags: [app]

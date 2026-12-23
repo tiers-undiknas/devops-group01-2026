@@ -1,0 +1,15 @@
+# Salin menjadi terraform.tfvars (JANGAN di-commit; sudah di .gitignore).
+# Catatan: scripts/deploy.sh mengisi ssh_public_key lewat TF_VAR_ssh_public_key.
+environment    = "dev"
+project_name   = "ope"
+cpu_count      = 2
+memory_mb      = 3072
+host_ssh_port  = 2222
+host_http_port = 8080
+host_https_port = 8443
+
+# docker_host = "unix:///var/run/docker.sock"
+
+# Opsional - hanya bila memakai registry privat:
+# registry_username = "user"
+# registry_token    = "ganti-dengan-token"

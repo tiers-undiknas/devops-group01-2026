@@ -1,0 +1,4 @@
+---
+hardening_packages: [sudo, ufw, rsync, curl, ca-certificates, gnupg]
+hardening_ufw_enabled: true          # set false bila kernel host tidak mendukung iptables di kontainer
+hardening_ssh_max_auth_tries: 3

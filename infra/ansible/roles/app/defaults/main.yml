@@ -1,0 +1,12 @@
+---
+app_source_dir: "{{ playbook_dir }}/../.."
+app_compose_dir: "{{ app_dir }}/deployments"
+app_ready_url: "http://127.0.0.1:{{ app_port }}/healthz/ready"
+app_required_vars:
+  - app_port
+  - app_db_host
+  - app_db_user
+  - app_db_password
+  - app_db_name
+  - app_redis_host
+  - app_redis_password

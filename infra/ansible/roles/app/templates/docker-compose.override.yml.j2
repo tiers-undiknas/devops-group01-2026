@@ -1,0 +1,18 @@
+# {{ ansible_managed }}
+# Disatukan dengan deployments/docker-compose.yml (tanpa mengubah berkas seed project).
+services:
+  redis:
+    command: ["redis-server", "--requirepass", "${REDIS_PASSWORD}"]
+    environment:
+      REDISCLI_AUTH: ${REDIS_PASSWORD}
+  api:
+    ports: !override
+      - "127.0.0.1:{{ app_port }}:3000"   # API tidak dibuka ke publik
+    environment:
+      REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379
+  worker:
+    environment:
+      REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379
+  frontend:
+    ports: !override
+      - "80:80"                           # satu-satunya jalur publik (Nginx)

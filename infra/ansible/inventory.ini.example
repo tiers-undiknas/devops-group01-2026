@@ -1,0 +1,12 @@
+# Template inventaris. File nyata (inventory.ini) DIHASILKAN otomatis oleh
+# infra/scripts/deploy.sh dari `terraform output` dan di-ignore oleh Git.
+#
+# Catatan: ansible_user SENGAJA tidak diisi. site.yml mendeteksi sendiri:
+#   - provisi pertama  -> masuk sebagai bootstrap_user (root, dari output Terraform)
+#   - eksekusi berikutnya (root sudah dikunci hardening) -> masuk sebagai deploy
+[target]
+ope-target ansible_host=127.0.0.1 ansible_port=2222 ansible_ssh_private_key_file=../.ssh/ope_ed25519 bootstrap_user=root
+
+[target:vars]
+ansible_ssh_common_args='-o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null'
+app_cors_origin=http://localhost:8080

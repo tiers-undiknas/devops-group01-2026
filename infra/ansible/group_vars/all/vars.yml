@@ -1,0 +1,32 @@
+---
+# --- Akses -------------------------------------------------------------------
+deploy_user: deploy
+bootstrap_user: root
+ssh_public_key_file: "{{ ansible_ssh_private_key_file }}.pub"
+deploy_authorized_key: "{{ lookup('ansible.builtin.file', ssh_public_key_file) }}"
+
+# --- Firewall OS (UFW): default-deny, hanya port publik seed project ------------
+ufw_allowed_ports: [22, 80, 443]
+
+# --- Docker ------------------------------------------------------------------
+docker_log_max_size: 10m
+docker_log_max_file: "3"
+
+# --- Seed project ------------------------------------------------------------
+app_dir: /opt/order-processing-engine
+app_node_env: production
+app_port: 3000
+app_log_level: info
+app_queue_name: order-processing
+app_queue_concurrency: 5
+app_cors_origin: http://localhost:8080
+app_db_host: postgres
+app_db_port: 5432
+app_db_name: order_processing
+app_redis_host: redis
+app_redis_port: 6379
+
+# --- Nilai sensitif: sumber tunggal di vault.yml (terenkripsi) ----------------
+app_db_user: "{{ vault_db_user }}"
+app_db_password: "{{ vault_db_password }}"
+app_redis_password: "{{ vault_redis_password }}"

@@ -1,0 +1,75 @@
+---
+- name: Validasi kontrak variabel wajib (fail-fast)
+  ansible.builtin.assert:
+    that:
+      - lookup('ansible.builtin.vars', item, default='') | string | length > 0
+    fail_msg: "Variabel wajib '{{ item }}' kosong. Periksa group_vars/all/ dan vault.yml."
+    quiet: true
+  loop: "{{ app_required_vars }}"
+  no_log: true
+
+- name: Buat direktori kerja seed project
+  ansible.builtin.file:
+    path: "{{ app_dir }}"
+    state: directory
+    owner: "{{ deploy_user }}"
+    group: "{{ deploy_user }}"
+    mode: "0755"
+  become: true
+
+- name: Sinkronkan kode seed project (backend, frontend, deployments)
+  ansible.posix.synchronize:
+    src: "{{ app_source_dir }}/"
+    dest: "{{ app_dir }}/"
+    archive: false
+    recursive: true
+    links: true
+    checksum: true
+    rsync_opts:
+      - "--exclude=node_modules"
+      - "--exclude=.env"
+      - "--exclude=coverage"
+      - "--exclude=dist"
+      - "--include=/backend/***"
+      - "--include=/frontend/***"
+      - "--include=/deployments/***"
+      - "--exclude=/*"
+
+- name: Render berkas .env produksi dari template (kredensial dari Vault)
+  ansible.builtin.template:
+    src: env.j2
+    dest: "{{ app_dir }}/.env"
+    owner: "{{ deploy_user }}"
+    group: "{{ deploy_user }}"
+    mode: "0600"
+  no_log: true
+
+- name: Render override Compose (port internal hanya loopback, Redis berpassword)
+  ansible.builtin.template:
+    src: docker-compose.override.yml.j2
+    dest: "{{ app_compose_dir }}/docker-compose.override.yml"
+    owner: "{{ deploy_user }}"
+    group: "{{ deploy_user }}"
+    mode: "0644"
+
+- name: Jalankan tumpukan layanan (api, worker, frontend, postgres, redis)
+  community.docker.docker_compose_v2:
+    project_src: "{{ app_compose_dir }}"
+    files:
+      - docker-compose.yml
+      - docker-compose.override.yml
+    env_files:
+      - "{{ app_dir }}/.env"
+    state: present
+    wait: true
+    wait_timeout: 600
+
+- name: Tunggu /healthz/ready berstatus HTTP 200
+  ansible.builtin.uri:
+    url: "{{ app_ready_url }}"
+    status_code: 200
+    return_content: false
+  register: app_ready_check
+  retries: 30
+  delay: 5
+  until: app_ready_check.status == 200
