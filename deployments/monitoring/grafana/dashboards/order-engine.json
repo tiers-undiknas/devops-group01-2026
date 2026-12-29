@@ -1,0 +1,6 @@
+{"title":"Order Processing Engine","uid":"ope","refresh":"5s","time":{"from":"now-15m","to":"now"},"schemaVersion":39,
+"panels":[
+{"id":1,"type":"timeseries","title":"CPU % (API)","gridPos":{"x":0,"y":0,"w":24,"h":8},"datasource":{"uid":"prom"},"targets":[{"refId":"A","expr":"rate(ope_process_cpu_seconds_total{job=\"order-api\"}[1m])*100"}]},
+{"id":2,"type":"timeseries","title":"Memory Heap (MB)","gridPos":{"x":0,"y":8,"w":12,"h":8},"datasource":{"uid":"prom"},"targets":[{"refId":"A","expr":"ope_nodejs_heap_size_used_bytes{job=\"order-api\"}/1024/1024"}]},
+{"id":3,"type":"timeseries","title":"RPS","gridPos":{"x":12,"y":8,"w":12,"h":8},"datasource":{"uid":"prom"},"targets":[{"refId":"A","expr":"sum(rate(ope_http_request_duration_seconds_count[1m]))"}]}
+]}

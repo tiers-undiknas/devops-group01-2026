@@ -1,0 +1,52 @@
+name: CD Deploy
+
+on:
+  push:
+    tags: ['v*.*.*']
+
+permissions:
+  contents: read
+  packages: write
+
+concurrency: production
+
+jobs:
+  build-push:
+    name: Build & Push Image (GHCR)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          TAG="${GITHUB_REF_NAME#v}"
+          REG="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}"
+          echo '${{ secrets.GITHUB_TOKEN }}' | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          for app in backend frontend; do
+            docker build -t "$REG/ope-$app:$TAG" $app
+            docker push "$REG/ope-$app:$TAG"
+          done
+
+  deploy:
+    name: Deploy (self-hosted), db:migrate, Healthcheck
+    needs: build-push
+    runs-on: self-hosted
+    steps:
+      - uses: actions/checkout@v4
+      - name: Deploy ke Docker Desktop
+        shell: cmd
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REG: ghcr.io/${{ github.repository_owner }}
+        run: |
+          set "IMAGE_TAG=%GITHUB_REF_NAME:~1%"
+          set "ENVFILE=%USERPROFILE%\order-processing-engine\deployments\.env"
+          set "C=docker compose --env-file "%ENVFILE%" -f deployments/docker-compose.yml"
+          echo %TOKEN%| docker login ghcr.io -u %GITHUB_ACTOR% --password-stdin || exit /b 1
+          docker pull %REG%/ope-backend:%IMAGE_TAG% || exit /b 1
+          docker pull %REG%/ope-frontend:%IMAGE_TAG% || exit /b 1
+          docker tag %REG%/ope-backend:%IMAGE_TAG% ope-backend:%IMAGE_TAG% || exit /b 1
+          docker tag %REG%/ope-frontend:%IMAGE_TAG% ope-frontend:%IMAGE_TAG% || exit /b 1
+          %C% up -d --no-build --wait postgres redis api || exit /b 1
+          %C% exec -T api node src/db/migrate.js || exit /b 1
+          %C% up -d --no-build worker frontend || exit /b 1
+          curl --fail --retry 20 --retry-delay 3 --retry-all-errors http://localhost:3000/healthz/ready || exit /b 1
+          docker logout ghcr.io

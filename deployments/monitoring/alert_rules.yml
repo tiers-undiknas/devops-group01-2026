@@ -1,0 +1,18 @@
+groups:
+  - name: order-engine
+    rules:
+      - alert: HighCpuUtilization
+        expr: rate(ope_process_cpu_seconds_total{job="order-api"}[1m]) * 100 > 80
+        for: 30s
+        labels: {severity: warning}
+        annotations: {summary: "CPU API di atas 80%"}
+      - alert: HighMemoryHeap
+        expr: ope_nodejs_heap_size_used_bytes{job="order-api"} > 850 * 1024 * 1024
+        for: 30s
+        labels: {severity: warning}
+        annotations: {summary: "Heap API di atas 850MB"}
+      - alert: ApiServiceDown
+        expr: up{job="order-api"} == 0
+        for: 30s
+        labels: {severity: critical}
+        annotations: {summary: "API tidak merespons"}
